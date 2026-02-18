@@ -63,9 +63,7 @@ func (c *Client) do(method, path string, body interface{}) ([]byte, error) {
 func loadConfig() (base, apiKey string) {
 	apiKey = os.Getenv("MATAROA_API_KEY")
 	if base = os.Getenv("MATAROA_API_BASE"); base == "" {
-		if blog := os.Getenv("MATAROA_BLOG_URL"); blog != "" {
-			base = strings.TrimSuffix(blog, "/") + "/api/v1"
-		}
+		base = "https://mataroa.blog/api"
 	}
 	return base, apiKey
 }
@@ -74,17 +72,17 @@ func main() {
 	root := &cobra.Command{
 		Use:   "mataroa",
 		Short: "Mataroa.blog CLI",
-		Long:  "Manage your Mataroa blog posts and drafts. Configure via MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY.",
+		Long:  "Manage your Mataroa blog posts, drafts, pages, and comments. Base: https://mataroa.blog/api (override with MATAROA_API_BASE). Auth via MATAROA_API_KEY.",
 	}
 
 	infoCmd := &cobra.Command{
 		Use:   "info",
-		Short: "Get blog info",
+		Short: "Get blog info (GET /api/)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			client := NewClient(base, apiKey)
 			out, err := client.do("GET", "/", nil)
@@ -99,15 +97,15 @@ func main() {
 
 	postListCmd := &cobra.Command{
 		Use:   "post-list",
-		Short: "List published posts",
+		Short: "List all posts (GET /api/posts/)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			client := NewClient(base, apiKey)
-			out, err := client.do("GET", "/posts", nil)
+			out, err := client.do("GET", "/posts/", nil)
 			if err != nil {
 				return err
 			}
@@ -119,15 +117,15 @@ func main() {
 
 	postGetCmd := &cobra.Command{
 		Use:   "post-get <slug>",
-		Short: "Get a post by slug",
+		Short: "Get a post by slug (GET /api/posts/<slug>/)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			client := NewClient(base, apiKey)
-			out, err := client.do("GET", "/posts/"+args[0], nil)
+			out, err := client.do("GET", "/posts/"+args[0]+"/", nil)
 			if err != nil {
 				return err
 			}
@@ -139,12 +137,12 @@ func main() {
 
 	postCreateCmd := &cobra.Command{
 		Use:   "post-create [--json <json>]",
-		Short: "Create a new post (reads stdin if --json omitted)",
+		Short: "Create a new post (POST /api/posts/). Reads stdin if --json omitted.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			jsonStr, _ := cmd.Flags().GetString("json")
 			if jsonStr == "" {
@@ -159,7 +157,7 @@ func main() {
 				return fmt.Errorf("invalid JSON: %w", err)
 			}
 			client := NewClient(base, apiKey)
-			out, err := client.do("POST", "/posts", payload)
+			out, err := client.do("POST", "/posts/", payload)
 			if err != nil {
 				return err
 			}
@@ -167,17 +165,17 @@ func main() {
 			return nil
 		},
 	}
-	postCreateCmd.Flags().String("json", "", "Post JSON (fields like title, content, etc.)")
+	postCreateCmd.Flags().String("json", "", "JSON with title, body, published_at")
 	root.AddCommand(postCreateCmd)
 
 	postUpdateCmd := &cobra.Command{
 		Use:   "post-update <slug> [--json <json>]",
-		Short: "Update a post (PATCH)",
+		Short: "Update a post (PATCH /api/posts/<slug>/)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			jsonStr, _ := cmd.Flags().GetString("json")
 			if jsonStr == "" {
@@ -192,7 +190,7 @@ func main() {
 				return fmt.Errorf("invalid JSON: %w", err)
 			}
 			client := NewClient(base, apiKey)
-			out, err := client.do("PATCH", "/posts/"+args[0], payload)
+			out, err := client.do("PATCH", "/posts/"+args[0]+"/", payload)
 			if err != nil {
 				return err
 			}
@@ -205,15 +203,15 @@ func main() {
 
 	postDeleteCmd := &cobra.Command{
 		Use:   "post-delete <slug>",
-		Short: "Delete a post",
+		Short: "Delete a post (DELETE /api/posts/<slug>/)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			client := NewClient(base, apiKey)
-			out, err := client.do("DELETE", "/posts/"+args[0], nil)
+			out, err := client.do("DELETE", "/posts/"+args[0]+"/", nil)
 			if err != nil {
 				return err
 			}
@@ -223,17 +221,17 @@ func main() {
 	}
 	root.AddCommand(postDeleteCmd)
 
-	draftListCmd := &cobra.Command{
-		Use:   "draft-list",
-		Short: "List drafts",
+	pageListCmd := &cobra.Command{
+		Use:   "page-list",
+		Short: "List all pages (GET /api/pages/)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			client := NewClient(base, apiKey)
-			out, err := client.do("GET", "/drafts", nil)
+			out, err := client.do("GET", "/pages/", nil)
 			if err != nil {
 				return err
 			}
@@ -241,19 +239,19 @@ func main() {
 			return nil
 		},
 	}
-	root.AddCommand(draftListCmd)
+	root.AddCommand(pageListCmd)
 
-	draftGetCmd := &cobra.Command{
-		Use:   "draft-get <slug>",
-		Short: "Get a draft by slug",
+	pageGetCmd := &cobra.Command{
+		Use:   "page-get <slug>",
+		Short: "Get a page by slug (GET /api/pages/<slug>/)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			client := NewClient(base, apiKey)
-			out, err := client.do("GET", "/drafts/"+args[0], nil)
+			out, err := client.do("GET", "/pages/"+args[0]+"/", nil)
 			if err != nil {
 				return err
 			}
@@ -261,16 +259,16 @@ func main() {
 			return nil
 		},
 	}
-	root.AddCommand(draftGetCmd)
+	root.AddCommand(pageGetCmd)
 
-	draftCreateCmd := &cobra.Command{
-		Use:   "draft-create [--json <json>]",
-		Short: "Create a new draft (reads stdin if --json omitted)",
+	pageCreateCmd := &cobra.Command{
+		Use:   "page-create [--json <json>]",
+		Short: "Create a new page (POST /api/pages/). Reads stdin if --json omitted.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			jsonStr, _ := cmd.Flags().GetString("json")
 			if jsonStr == "" {
@@ -285,7 +283,7 @@ func main() {
 				return fmt.Errorf("invalid JSON: %w", err)
 			}
 			client := NewClient(base, apiKey)
-			out, err := client.do("POST", "/drafts", payload)
+			out, err := client.do("POST", "/pages/", payload)
 			if err != nil {
 				return err
 			}
@@ -293,17 +291,17 @@ func main() {
 			return nil
 		},
 	}
-	draftCreateCmd.Flags().String("json", "", "Draft JSON")
-	root.AddCommand(draftCreateCmd)
+	pageCreateCmd.Flags().String("json", "", "JSON with title, slug, body, is_hidden")
+	root.AddCommand(pageCreateCmd)
 
-	draftUpdateCmd := &cobra.Command{
-		Use:   "draft-update <slug> [--json <json>]",
-		Short: "Update a draft (PATCH)",
+	pageUpdateCmd := &cobra.Command{
+		Use:   "page-update <slug> [--json <json>]",
+		Short: "Update a page (PATCH /api/pages/<slug>/)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			jsonStr, _ := cmd.Flags().GetString("json")
 			if jsonStr == "" {
@@ -318,7 +316,7 @@ func main() {
 				return fmt.Errorf("invalid JSON: %w", err)
 			}
 			client := NewClient(base, apiKey)
-			out, err := client.do("PATCH", "/drafts/"+args[0], payload)
+			out, err := client.do("PATCH", "/pages/"+args[0]+"/", payload)
 			if err != nil {
 				return err
 			}
@@ -326,20 +324,20 @@ func main() {
 			return nil
 		},
 	}
-	draftUpdateCmd.Flags().String("json", "", "JSON fields to update")
-	root.AddCommand(draftUpdateCmd)
+	pageUpdateCmd.Flags().String("json", "", "JSON fields to update")
+	root.AddCommand(pageUpdateCmd)
 
-	draftDeleteCmd := &cobra.Command{
-		Use:   "draft-delete <slug>",
-		Short: "Delete a draft",
+	pageDeleteCmd := &cobra.Command{
+		Use:   "page-delete <slug>",
+		Short: "Delete a page (DELETE /api/pages/<slug>/)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			base, apiKey := loadConfig()
-			if base == "" || apiKey == "" {
-				return fmt.Errorf("set MATAROA_API_BASE or MATAROA_BLOG_URL + MATAROA_API_KEY")
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
 			}
 			client := NewClient(base, apiKey)
-			out, err := client.do("DELETE", "/drafts/"+args[0], nil)
+			out, err := client.do("DELETE", "/pages/"+args[0]+"/", nil)
 			if err != nil {
 				return err
 			}
@@ -347,7 +345,127 @@ func main() {
 			return nil
 		},
 	}
-	root.AddCommand(draftDeleteCmd)
+	root.AddCommand(pageDeleteCmd)
+
+	commentListCmd := &cobra.Command{
+		Use:   "comment-list",
+		Short: "List all comments (GET /api/comments/)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			base, apiKey := loadConfig()
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
+			}
+			client := NewClient(base, apiKey)
+			out, err := client.do("GET", "/comments/", nil)
+			if err != nil {
+				return err
+			}
+			fmt.Println(string(out))
+			return nil
+		},
+	}
+	root.AddCommand(commentListCmd)
+
+	commentPendingCmd := &cobra.Command{
+		Use:   "comment-pending",
+		Short: "List pending comments (GET /api/comments/pending/)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			base, apiKey := loadConfig()
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
+			}
+			client := NewClient(base, apiKey)
+			out, err := client.do("GET", "/comments/pending/", nil)
+			if err != nil {
+				return err
+			}
+			fmt.Println(string(out))
+			return nil
+		},
+	}
+	root.AddCommand(commentPendingCmd)
+
+	commentPostListCmd := &cobra.Command{
+		Use:   "comment-post-list <post-slug>",
+		Short: "List comments for a post (GET /api/posts/<slug>/comments/)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			base, apiKey := loadConfig()
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
+			}
+			client := NewClient(base, apiKey)
+			out, err := client.do("GET", "/posts/"+args[0]+"/comments/", nil)
+			if err != nil {
+				return err
+			}
+			fmt.Println(string(out))
+			return nil
+		},
+	}
+	root.AddCommand(commentPostListCmd)
+
+	commentGetCmd := &cobra.Command{
+		Use:   "comment-get <comment-id>",
+		Short: "Get a comment by ID (GET /api/comments/<id>/)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			base, apiKey := loadConfig()
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
+			}
+			client := NewClient(base, apiKey)
+			out, err := client.do("GET", "/comments/"+args[0]+"/", nil)
+			if err != nil {
+				return err
+			}
+			fmt.Println(string(out))
+			return nil
+		},
+	}
+	root.AddCommand(commentGetCmd)
+
+	commentApproveCmd := &cobra.Command{
+		Use:   "comment-approve <comment-id>",
+		Short: "Approve a comment (POST /api/comments/<id>/approve/)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			base, apiKey := loadConfig()
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
+			}
+			client := NewClient(base, apiKey)
+			out, err := client.do("POST", "/comments/"+args[0]+"/approve/", nil)
+			if err != nil {
+				return err
+			}
+			fmt.Println(string(out))
+			return nil
+		},
+	}
+	root.AddCommand(commentApproveCmd)
+
+	commentDeleteCmd := &cobra.Command{
+		Use:   "comment-delete <comment-id>",
+		Short: "Delete a comment (DELETE /api/comments/<id>/)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			base, apiKey := loadConfig()
+			if apiKey == "" {
+				return fmt.Errorf("MATAROA_API_KEY not set")
+			}
+			client := NewClient(base, apiKey)
+			out, err := client.do("DELETE", "/comments/"+args[0]+"/", nil)
+			if err != nil {
+				return err
+			}
+			fmt.Println(string(out))
+			return nil
+		},
+	}
+	root.AddCommand(commentDeleteCmd)
 
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
